@@ -35,7 +35,8 @@ jobs:
           set -euo pipefail
           trap 'docker logs rag-ci; docker rm -f rag-ci' EXIT
           docker run --detach --name rag-ci --publish 127.0.0.1:8080:8080 --env WORKER_ENABLED=false rag-backend:ci
-          curl --fail --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:8080/ready
+          curl --fail --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:8080/ready
           test "$(docker exec rag-ci id -u)" != "0"
           docker exec rag-ci sh -c 'test ! -f /app/.env && test ! -d /app/src && test ! -d /app/node_modules/typescript'
           # This smoke check verifies HTTP/database startup, not AI model quality.
+
