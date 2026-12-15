@@ -222,3 +222,6 @@ are discarded if any evidence base is disconnected before persistence.
 
 See [the deployment lesson](docs/deployment-learning.md) for local Docker, GitHub CI, hosting constraints and the optional disabled CD workflow. Start locally with: docker compose -f compose.app.yaml up --build -d. The Docker API uses port 4312 and a separate persistent database volume.
 
+
+Firebase authentication and API limits: see docs/firebase-and-limits.md. Firebase mode requires project configuration; API budgets apply in both auth modes.
+

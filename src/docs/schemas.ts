@@ -97,6 +97,8 @@ export const tags = [
 export const successSchemas: Record<string, Schema> = {
   'get /health': object({ status: { type: 'string', enum: ['ok'] } }),
   'get /ready': object({ status: { type: 'string', enum: ['ready'] }, database: { type: 'string', enum: ['embedded', 'postgres'] } }),
+  'post /v1/auth/firebase': ref('AuthSession'),
+  'get /v1/me/limits': {type:'object',properties:{resetsAt:{type:'string',format:'date-time'},maxUploadMb:{type:'integer'},chat:{type:'object',properties:{used:{type:'integer'},limit:{type:'integer'}}},uploads:{type:'object',properties:{used:{type:'integer'},limit:{type:'integer'}}}}},
   'post /v1/auth/register': ref('AuthSession'), 'post /v1/auth/login': ref('AuthSession'), 'get /v1/me': ref('CurrentUser'),
   'get /v1/system/models': ref('Models'),
   'get /v1/organizations': arrayOf(ref('OrganizationMembership')), 'post /v1/organizations': ref('Organization'),

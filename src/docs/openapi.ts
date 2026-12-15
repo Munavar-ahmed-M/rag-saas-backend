@@ -31,10 +31,12 @@ function route(method: string, path: string, summary: string, requestBody?: obje
       '404': { description: 'Resource unavailable to this user', content: json(ref('Error')) }, '409': { description: 'Conflict or busy conversation', content: json(ref('Error')) },
       '500': { description: 'Unexpected error', content: json(ref('Error')) },
       '503': { description: 'Database or model unavailable', content: json(ref('Error')) },
-      ...(path.startsWith('/v1') ? { '429': { description: 'IP rate limit exceeded', content: { 'text/html': { schema: ref('RateLimitError') } } } } : {}),
+      ...(path.startsWith('/v1') ? { '429': { description: 'Rate limit, daily quota, global service budget or concurrent-chat limit exceeded', content: { 'text/html': { schema: ref('RateLimitError') }, 'application/json':{schema:ref('Error')} } } } : {}),
     },
   };
 }
+route('post','/v1/auth/firebase','Exchange a recently authenticated, verified Firebase ID token for an opaque session',body({idToken:{...string,maxLength:12000}}),200,true);
+route('get','/v1/me/limits','Current user daily usage and configured limits (UTC reset)');
 route('get', '/health', 'Process liveness', undefined, 200, true);
 route('get', '/ready', 'Database readiness (does not check model availability)', undefined, 200, true);
 route('post', '/v1/auth/register', 'Register and receive an opaque Bearer session', body({ email: { ...string, format: 'email' }, password: { ...string, minLength: 10, maxLength: 128 }, displayName: string }), 201, true);

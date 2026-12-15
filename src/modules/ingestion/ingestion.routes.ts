@@ -1,3 +1,4 @@
+import { reserveUsage } from '../usage/usage.service.js';
 import { Router } from 'express';
 import type { Dependencies } from '../../common/dependencies.js';
 import { AppError, notFound } from '../../common/errors.js';
@@ -18,6 +19,9 @@ export function createIngestionRouter(deps: Dependencies) {
   router.get('/ingestion-jobs/:jobId', async (req, res) => res.json(await jobAccess(id(req, 'jobId'), res)));
   router.post('/ingestion-jobs/:jobId/retry', async (req, res) => {
     const job = await jobAccess(id(req, 'jobId'), res);
+    if (job.state === 'cancelled') throw notFound();
+    if (job.state !== 'failed') throw new AppError(409,'NOT_RETRYABLE','Only failed jobs can be retried');
+    await reserveUsage(db,deps.config,user(res).id,'upload');
     const result = await db.transaction(async tx => {
       const doc = (await tx.query(`SELECT d.id FROM documents d JOIN document_versions v ON v.document_id=d.id
         AND v.organization_id=d.organization_id WHERE v.id=$1 AND d.organization_id=$2 AND d.deleted_at IS NULL FOR UPDATE OF d`,

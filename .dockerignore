@@ -14,3 +14,7 @@ test
 docs
 examples
 scripts
+
+*service-account*.json
+*firebase-adminsdk*.json
+credentials/

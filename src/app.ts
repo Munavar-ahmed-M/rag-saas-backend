@@ -1,4 +1,7 @@
 import express from 'express';
+import { firebaseVerifier } from './modules/auth/firebase-auth.js';
+import { usageSummary } from './modules/usage/usage.service.js';
+import { user } from './modules/auth/auth.middleware.js';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import type { Dependencies } from './common/dependencies.js';
@@ -18,6 +21,7 @@ import { createChatRouter } from './modules/chat/chat.routes.js';
 
 /** Compose HTTP middleware and feature routers; feature behavior lives in modules/. */
 export function createApp(deps: Dependencies) {
+  if (deps.config.AUTH_PROVIDER === 'firebase' && !deps.firebase) deps = { ...deps, firebase: firebaseVerifier(deps.config) };
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
@@ -29,8 +33,9 @@ export function createApp(deps: Dependencies) {
   app.use('/v1', createPublicAuthRouter(deps));
 
   // Everything mounted after this middleware requires a valid session.
-  app.use('/v1', createRequireAuth(deps.db));
+  app.use('/v1', createRequireAuth(deps.db, deps.config, deps.firebase));
   app.use('/v1', createProtectedAuthRouter(deps));
+  app.get('/v1/me/limits', async (_req,res) => res.json(await usageSummary(deps.db,deps.config,user(res).id)));
   app.use('/v1', createProtectedSystemRouter(deps));
   app.use('/v1', createOrganizationsRouter(deps));
   app.use('/v1', createCompaniesRouter(deps));

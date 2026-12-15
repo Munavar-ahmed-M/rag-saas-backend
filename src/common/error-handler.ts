@@ -19,6 +19,7 @@ export function createErrorHandler(logger: Logger) {
     else if (error.type === 'entity.parse.failed') { status = 400; code = 'INVALID_JSON'; message = 'Request body contains invalid JSON'; }
     else if (error.type === 'entity.too.large') { status = 413; code = 'BODY_TOO_LARGE'; message = 'Request body is too large'; }
     if (status >= 500) logger.error({ requestId: res.locals.requestId, code, errorType: error.name }, 'Request failed');
+    if (status === 429) res.setHeader('Retry-After', String(error.retryAfter ?? 5));
     res.status(status).json({ error: { code, message, ...(details ? { details } : {}), requestId: res.locals.requestId } });
   };
 }

@@ -32,6 +32,13 @@ export async function migrate(db: Database, config: Config) {
       await tx.query('CREATE INDEX chatbot_knowledge_lookup ON chatbot_knowledge_bases(knowledge_base_id,organization_id)');
       await tx.query('INSERT INTO schema_migrations(version) VALUES (2)');
     }
+    if (!(await tx.query('SELECT version FROM schema_migrations WHERE version=3')).rows.length) {
+      await tx.query('ALTER TABLE users ADD COLUMN firebase_uid text UNIQUE');
+      await tx.query('ALTER TABLE auth_sessions ADD COLUMN firebase_auth_time bigint');
+      await tx.query(`CREATE TABLE api_usage_counters(counter_key text NOT NULL,period text NOT NULL,used integer NOT NULL CHECK(used>=0),PRIMARY KEY(counter_key,period))`);
+      await tx.query(`CREATE TABLE api_chat_leases(user_id uuid PRIMARY KEY REFERENCES users(id),token uuid NOT NULL,expires_at timestamptz NOT NULL)`);
+      await tx.query('INSERT INTO schema_migrations(version) VALUES(3)');
+    }
     const definition = {
       embeddingModel: config.EMBEDDING_MODEL, dimensions: config.EMBEDDING_DIMENSIONS,
       chunkSize: config.CHUNK_SIZE, chunkOverlap: config.CHUNK_OVERLAP, strategy: 'recursive-character-v1',

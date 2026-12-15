@@ -1,3 +1,4 @@
+import { reserveUsage } from '../usage/usage.service.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Dependencies } from '../../common/dependencies.js';
@@ -30,7 +31,8 @@ export function createChatRouter(deps: Dependencies) {
   router.post('/conversations/:conversationId/messages', async (req, res) => {
     const cv = await conversation(id(req, 'conversationId'), res);
     const body = z.object({ content: z.string().trim().min(1).max(500) }).strict().parse(req.body);
-    res.status(201).json(await chat(db, config, model, { orgId: cv.organization_id, conversationId: cv.id, question: body.content, chatbot: cv }));
+    const release = await reserveUsage(db,config,user(res).id,'chat');
+    try { res.status(201).json(await chat(db, config, model, { orgId: cv.organization_id, conversationId: cv.id, question: body.content, chatbot: cv })); } finally { await release(); }
   });
   return router;
 }

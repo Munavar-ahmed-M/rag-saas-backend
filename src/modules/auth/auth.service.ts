@@ -8,11 +8,11 @@ import type { RegisterInput, LoginInput } from './auth.schemas.js';
 const dummyHash = hashPassword(randomUUID());
 
 export function createAuthService({ db, config }: Pick<Dependencies, 'db' | 'config'>) {
-  async function issueSession(userId: string) {
+  async function issueSession(userId: string, authTime?: number) {
     const token = sessionToken();
     const expiresAt = new Date(Date.now() + config.SESSION_DAYS * 86400000);
-    await db.query('INSERT INTO auth_sessions(user_id,token_hash,expires_at) VALUES($1,$2,$3)',
-      [userId, digest(token), expiresAt]);
+    await db.query('INSERT INTO auth_sessions(user_id,token_hash,expires_at,firebase_auth_time) VALUES($1,$2,$3,$4)',
+      [userId, digest(token), expiresAt, authTime ?? null]);
     return { token, expiresAt: expiresAt.toISOString(), tokenType: 'Bearer' };
   }
 
@@ -39,5 +39,5 @@ export function createAuthService({ db, config }: Pick<Dependencies, 'db' | 'con
     await db.query('UPDATE auth_sessions SET revoked_at=now() WHERE id=$1', [sessionId]);
   }
 
-  return { register, login, logout };
+  return { register, login, logout, issueSession };
 }

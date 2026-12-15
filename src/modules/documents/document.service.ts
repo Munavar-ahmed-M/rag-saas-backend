@@ -1,3 +1,4 @@
+import { takeCounter } from '../usage/usage.service.js';
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import path from "node:path";
@@ -245,10 +246,12 @@ export async function runNextJob(
     }
     if (!chunks.length)
       throw new AppError(422, "NO_EXTRACTABLE_TEXT", "No usable chunks found");
+    if (chunks.length > config.MAX_EMBEDDING_CHUNKS_PER_DOCUMENT) throw new AppError(422,'DOCUMENT_CHUNK_LIMIT','Document exceeds the configured embedding chunk limit');
     const embeddings: number[][] = [];
     for (let index = 0; index < chunks.length; index += 16) {
       await heartbeat("embedding");
       const batch = chunks.slice(index, index + 16);
+      await takeCounter(db,'global:embedding-vectors','day',config.GLOBAL_EMBEDDING_VECTORS_DAILY_LIMIT,batch.length);
       const vectors = await model.embed(batch.map((c) => c.content));
       validateVectors(vectors, batch.length, config.EMBEDDING_DIMENSIONS);
       embeddings.push(...vectors);

@@ -47,7 +47,7 @@ const model: ModelProvider = {
 
 beforeAll(async () => {
   directory = await mkdtemp(path.join(tmpdir(), 'rag-mvp-test-'));
-  config = readConfig({ DATA_DIR: directory, LOG_LEVEL: 'silent', WORKER_ENABLED: 'false', MIN_SIMILARITY: 0.35 });
+  config = readConfig({ DATA_DIR: directory, LOG_LEVEL: 'silent', WORKER_ENABLED: 'false', USER_UPLOAD_PER_MINUTE: 100, MIN_SIMILARITY: 0.35 });
   db = await createDatabase(config, true);
   await migrate(db, config);
 }, 60000);
@@ -389,5 +389,89 @@ describe('multiple knowledge bases per chatbot', () => {
       expect(links).toHaveLength(1); expect(links[0].knowledge_base_id).toBe(kb.id);
     } finally { await isolated.close(); }
   }, 60000);
+});
+
+
+describe('durable API budgets', () => {
+  it('counts attempts, rejects daily overages across new app instances and leaves other users independent', async () => {
+    const t=await tenant();const other=await tenant();const cv=await conversation(t);
+    const limited={...config,USER_CHAT_DAILY_LIMIT:1,GLOBAL_CHAT_DAILY_LIMIT:100000};
+    app=createApp({db,config:limited,model,logger:pino({level:'silent'})});
+    await request(app).post(`/v1/conversations/${cv.id}/messages`).set(auth(t.token)).send({content:'unknown'}).expect(201);
+    app=createApp({db,config:limited,model,logger:pino({level:'silent'})});
+    const denied=await request(app).post(`/v1/conversations/${cv.id}/messages`).set(auth(t.token)).send({content:'unknown'}).expect(429);
+    expect(denied.body.error.code).toBe('USAGE_LIMIT_EXCEEDED');
+    const summary=(await request(app).get('/v1/me/limits').set(auth(t.token)).expect(200)).body;
+    expect(summary.chat).toEqual({used:1,limit:1});
+    expect((await request(app).get('/v1/me/limits').set(auth(other.token)).expect(200)).body.chat.used).toBe(0);
+  });
+  it('reserves upload quotas atomically and rolls back rejected global charges', async () => {
+    const {reserveUsage}=await import('../src/modules/usage/usage.service.js');const t=await tenant();
+    const limited={...config,USER_UPLOAD_DAILY_LIMIT:2,USER_UPLOAD_PER_MINUTE:100,GLOBAL_UPLOAD_DAILY_LIMIT:100000};
+    const before=(await db.query("SELECT COALESCE(sum(used),0) AS n FROM api_usage_counters WHERE counter_key='global:upload'")).rows[0].n;
+    const results=await Promise.allSettled(Array.from({length:5},()=>reserveUsage(db,limited,t.userId,'upload')));
+    expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(2);
+    const after=(await db.query("SELECT COALESCE(sum(used),0) AS n FROM api_usage_counters WHERE counter_key='global:upload'")).rows[0].n;
+    expect(Number(after)-Number(before)).toBe(2);
+  });
+  it('allows one chat per user across conversations and releases its lease', async()=>{
+    const {reserveUsage}=await import('../src/modules/usage/usage.service.js');const t=await tenant();
+    const release=await reserveUsage(db,config,t.userId,'chat');
+    await expect(reserveUsage(db,config,t.userId,'chat')).rejects.toMatchObject({code:'USER_CHAT_BUSY'});
+    await release();const again=await reserveUsage(db,config,t.userId,'chat');await again();
+  });
+  it('rejects global budget overflow without calling the model, and minute budgets separately',async()=>{
+    const {takeCounter,reserveUsage}=await import('../src/modules/usage/usage.service.js');const key=`budget:${randomUUID()}`;
+    await takeCounter(db,key,'day',3,2);
+    await expect(takeCounter(db,key,'day',3,2)).rejects.toMatchObject({status:429});
+    expect((await db.query('SELECT used FROM api_usage_counters WHERE counter_key=$1',[key])).rows[0].used).toBe(2);
+    const t=await tenant();const c={...config,USER_UPLOAD_PER_MINUTE:1,GLOBAL_UPLOAD_DAILY_LIMIT:100000};
+    await reserveUsage(db,c,t.userId,'upload');await expect(reserveUsage(db,c,t.userId,'upload')).rejects.toMatchObject({status:429});
+  });
+  it('caps ingestion chunks before embedding calls',async()=>{
+    const t=await tenant();const doc=await upload(t,'Annual policy. '.repeat(300));
+    await runNextJob(db,{...config,MAX_EMBEDDING_CHUNKS_PER_DOCUMENT:1},model);
+    const job=(await db.query('SELECT state,error_code FROM ingestion_jobs WHERE id=$1',[doc.job.id])).rows[0];
+    expect(job.state).toBe('failed');expect(job.error_code).toBe('DOCUMENT_CHUNK_LIMIT');
+  });
+});
+
+describe('Firebase identity boundary',()=>{
+  function enableFirebase(email=`${randomUUID()}@example.test`,uid=randomUUID()) {
+    const identity={uid,email,email_verified:true,name:'Firebase Owner',auth_time:Math.floor(Date.now()/1000)};
+    const account={disabled:false,emailVerified:true,tokensValidAfterTime:'1970-01-01T00:00:00Z'};
+    const firebase={async verifyIdToken(token:string){if(token!=='valid-token')throw Error('Invalid token');return identity;},async getUser(){return account;}};
+    app=createApp({db,config:{...config,AUTH_PROVIDER:'firebase'},model,firebase,logger:pino({level:'silent'})});
+    return {identity,account};
+  }
+  it('rejects forged tokens, unverified emails, stale sign-ins and legacy login bypass',async()=>{
+    const {identity}=enableFirebase();
+    await request(app).post('/v1/auth/firebase').send({idToken:'forged'}).expect(401);
+    identity.email_verified=false;await request(app).post('/v1/auth/firebase').send({idToken:'valid-token'}).expect(403);
+    identity.email_verified=true;identity.auth_time-=600;await request(app).post('/v1/auth/firebase').send({idToken:'valid-token'}).expect(401);
+    await request(app).post('/v1/auth/login').send({email:identity.email,password:'Test-password-123!'}).expect(403);
+    await request(app).post('/v1/auth/register').send({email:identity.email,password:'Test-password-123!',displayName:'Bypass'}).expect(403);
+  });
+  it('issues revocable opaque sessions for verified UIDs and rejects disabled/revoked users',async()=>{
+    const {identity,account}=enableFirebase();
+    const login=(await request(app).post('/v1/auth/firebase').send({idToken:'valid-token'}).expect(200)).body;
+    expect(login.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    await request(app).get('/v1/me').set(auth(login.token)).expect(200);
+    const second=(await request(app).post('/v1/auth/firebase').send({idToken:'valid-token'}).expect(200)).body;
+    expect(second.user.id).toBe(login.user.id);
+    account.disabled=true;await request(app).get('/v1/me').set(auth(login.token)).expect(401);
+    account.disabled=false;account.emailVerified=false;await request(app).get('/v1/me').set(auth(login.token)).expect(401);
+    account.emailVerified=true;account.tokensValidAfterTime=new Date((identity.auth_time+1)*1000).toISOString();
+    await request(app).get('/v1/me').set(auth(login.token)).expect(401);
+    account.tokensValidAfterTime='1970-01-01T00:00:00Z';
+    await request(app).post('/v1/auth/logout').set(auth(second.token)).expect(204);
+    await request(app).get('/v1/me').set(auth(second.token)).expect(401);
+  });
+  it('does not auto-link existing local users by matching email or accept their old sessions',async()=>{
+    const t=await tenant();enableFirebase(t.email);
+    await request(app).post('/v1/auth/firebase').send({idToken:'valid-token'}).expect(409);
+    await request(app).get('/v1/me').set(auth(t.token)).expect(401);
+    expect((await db.query('SELECT firebase_uid FROM users WHERE id=$1',[t.userId])).rows[0].firebase_uid).toBeNull();
+  });
 });
 

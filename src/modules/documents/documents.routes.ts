@@ -1,3 +1,5 @@
+import { reserveUsage } from '../usage/usage.service.js';
+import { user } from '../auth/auth.middleware.js';
 import { Router } from "express";
 import { z } from "zod";
 import type { Dependencies } from "../../common/dependencies.js";
@@ -59,6 +61,7 @@ export function createDocumentsRouter(deps: Dependencies) {
         .parse(req.body);
       const { file } = validateUpload(req.file);
       const title = body.title ?? name.parse(file.originalname);
+      await reserveUsage(db,config,user(res).id,'upload');
       res
         .status(202)
         .json(
@@ -92,6 +95,7 @@ export function createDocumentsRouter(deps: Dependencies) {
       z.object({}).strict().parse(req.body);
       const doc = res.locals.document;
       const { file } = validateUpload(req.file);
+      await reserveUsage(db,config,user(res).id,'upload');
       res
         .status(202)
         .json(

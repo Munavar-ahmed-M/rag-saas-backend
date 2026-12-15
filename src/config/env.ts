@@ -3,6 +3,17 @@ import path from 'node:path';
 import { z } from 'zod';
 
 const schema = z.object({
+  AUTH_PROVIDER: z.enum(['local','firebase']).default('local'),
+  FIREBASE_PROJECT_ID: z.string().optional(),
+  FIREBASE_SERVICE_ACCOUNT_JSON: z.string().optional(),
+  MAX_EMBEDDING_CHUNKS_PER_DOCUMENT: z.coerce.number().int().min(1).default(200),
+  GLOBAL_EMBEDDING_VECTORS_DAILY_LIMIT: z.coerce.number().int().min(1).default(5000),
+  USER_CHAT_DAILY_LIMIT: z.coerce.number().int().min(1).default(20),
+  USER_UPLOAD_DAILY_LIMIT: z.coerce.number().int().min(1).default(5),
+  GLOBAL_CHAT_DAILY_LIMIT: z.coerce.number().int().min(1).default(200),
+  GLOBAL_UPLOAD_DAILY_LIMIT: z.coerce.number().int().min(1).default(50),
+  USER_CHAT_PER_MINUTE: z.coerce.number().int().min(1).default(5),
+  USER_UPLOAD_PER_MINUTE: z.coerce.number().int().min(1).default(2),
   DATABASE_MODE: z.enum(['embedded', 'postgres']).default('embedded'),
   DATABASE_URL: z.string().default('postgresql://rag:rag_local_only@localhost:5432/rag'),
   DATA_DIR: z.string().default('./data'),
