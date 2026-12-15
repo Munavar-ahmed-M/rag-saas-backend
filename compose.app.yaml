@@ -1,0 +1,29 @@
+# Local Docker lesson. Does not alter the existing compose.yaml PostgreSQL setup.
+name: rag-docker-learning
+services:
+  api:
+    build: .
+    image: rag-saas-backend:local
+    ports:
+      - "127.0.0.1:4312:8080"
+    environment:
+      DATABASE_MODE: embedded
+      DATA_DIR: /app/data
+      HOST: 0.0.0.0
+      PORT: "8080"
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      CHAT_MODEL: qwen3.5:4b
+      EMBEDDING_MODEL: all-minilm:22m
+      EMBEDDING_DIMENSIONS: "384"
+      CHUNK_SIZE: "600"
+      CHUNK_OVERLAP: "80"
+      WORKER_ENABLED: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - rag_api_data:/app/data
+    init: true
+    stop_grace_period: 60s
+    restart: unless-stopped
+volumes:
+  rag_api_data:

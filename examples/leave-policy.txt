@@ -1,0 +1,17 @@
+ACME DEMO - EMPLOYEE LEAVE POLICY
+Synthetic example for development. Effective January 1, 2026.
+
+Annual leave
+Full-time employees receive 24 paid annual leave days per calendar year.
+Employees must submit annual leave requests at least five working days in advance.
+The employee's reporting manager must approve requests before leave begins.
+Up to five unused annual leave days may be carried into the next calendar year.
+Carried leave expires on March 31 of the following year.
+
+Sick leave
+Full-time employees receive 10 paid sick leave days per calendar year.
+A medical certificate is required for more than two consecutive sick leave days.
+Sick leave cannot be carried forward.
+
+Questions
+Contact hr@example.test if a policy does not address your situation.

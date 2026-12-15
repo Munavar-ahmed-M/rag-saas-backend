@@ -1,0 +1,35 @@
+# Optional CD: disabled until explicitly enabled for a configured Render service.
+name: Deploy backend to Render
+on:
+  workflow_run:
+    workflows: [Backend CI]
+    types: [completed]
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: deploy-render
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      vars.ENABLE_RENDER_CD == 'true'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Request deployment of the CI-tested commit
+        env:
+          DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+          COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_HOOK"
+          # Render deploy hooks contain a secret: never print the URL.
+          curl --silent --show-error --fail --output /dev/null --get \
+            --data-urlencode "ref=$COMMIT_SHA" "$DEPLOY_HOOK"
+          echo 'Deployment requested. Check Render Events and /ready for the result.'
+          # Request acceptance does not prove deployment success.

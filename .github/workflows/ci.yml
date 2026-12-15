@@ -1,0 +1,41 @@
+name: Backend CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  docker:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build production image
+        run: docker build --tag rag-backend:ci .
+      - name: Verify container readiness and non-root runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          trap 'docker logs rag-ci; docker rm -f rag-ci' EXIT
+          docker run --detach --name rag-ci --publish 127.0.0.1:8080:8080 --env WORKER_ENABLED=false rag-backend:ci
+          curl --fail --retry 30 --retry-connrefused --retry-delay 2 http://127.0.0.1:8080/ready
+          test "$(docker exec rag-ci id -u)" != "0"
+          docker exec rag-ci sh -c 'test ! -f /app/.env && test ! -d /app/src && test ! -d /app/node_modules/typescript'
+          # This smoke check verifies HTTP/database startup, not AI model quality.
