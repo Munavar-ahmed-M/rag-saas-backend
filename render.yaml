@@ -29,7 +29,7 @@ services:
       - key: CHAT_PROVIDER
         value: groq
       - key: CHAT_MODEL
-        value: llama-3.1-8b-instant
+        value: qwen/qwen3.8-27b
       - key: GROQ_API_KEY
         sync: false
       - key: EMBEDDING_PROVIDER
