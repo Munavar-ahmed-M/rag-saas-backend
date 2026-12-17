@@ -19,6 +19,8 @@ WORKDIR /app
 COPY --from=dependencies --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json ./
+# Public trust anchor for hostname-verified connections to Supabase.
+COPY --chown=node:node certificates ./certificates
 RUN mkdir -p /app/data && chown node:node /app/data
 USER node
 EXPOSE 8080
