@@ -122,7 +122,7 @@ Evidence, encoded as JSON: ${JSON.stringify(context)}`, input.question);
       }
       await tx.query(`UPDATE conversations SET title=CASE WHEN title='New conversation' THEN $1 ELSE title END
         WHERE id=$2 AND organization_id=$3`, [input.question.slice(0, 100), input.conversationId, input.orgId]);
-      return { userMessage: user, assistantMessage: { ...assistant, citations } };
+      return { userMessage: user, assistantMessage: { ...assistant, content: answer, citations } };
     });
   } finally {
     await db.query(`UPDATE conversations SET busy_until=NULL,busy_token=NULL WHERE id=$1 AND organization_id=$2 AND busy_token=$3`,

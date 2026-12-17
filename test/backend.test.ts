@@ -141,6 +141,36 @@ describe('HTTP and authentication', () => {
 });
 
 describe('ownership', () => {
+  it('returns cited answers to a scoped key and rejects cross-chatbot, rotated, and revoked keys', async () => {
+    const owner = await tenant();
+    const outsider = await tenant();
+    const uploaded = await upload(owner, 'Full-time employees receive 18 paid annual leave days per calendar year.');
+    expect((await finish(uploaded.job.id)).state).toBe('succeeded');
+    const { chatbot_id: chatbotId } = await conversation(owner);
+    const { chatbot_id: otherId } = await conversation(outsider);
+    const keyPath = `/v1/chatbots/${chatbotId}/integration-key`;
+    const askPath = `/v1/integrations/chatbots/${chatbotId}/ask`;
+    const body = { question: 'How many paid annual leave days do full-time employees receive?' };
+
+    await request(app).put(keyPath).set(auth(outsider.token)).expect(404);
+    await db.query(`INSERT INTO organization_members(organization_id,user_id,role) VALUES($1,$2,'member')`,
+      [owner.org.id, outsider.userId]);
+    await request(app).put(keyPath).set(auth(outsider.token)).expect(403);
+    await request(app).post(askPath).set(auth(owner.token)).send(body).expect(401);
+    const issue = () => request(app).put(keyPath).set(auth(owner.token)).expect(200).expect('Cache-Control', 'no-store');
+    const first = (await issue()).body.apiKey;
+    const answer = await request(app).post(askPath).set(auth(first)).send(body).expect(200);
+    expect(answer.body).toMatchObject({ answer: expect.stringContaining('18'), abstained: false,
+      citations: [{ title: 'Leave policy', version: 1 }] });
+    await request(app).post(`/v1/integrations/chatbots/${otherId}/ask`).set(auth(first)).send(body).expect(401);
+    await request(app).get('/v1/organizations').set(auth(first)).expect(401);
+    const rotated = (await issue()).body.apiKey;
+    expect(rotated).not.toBe(first);
+    await request(app).post(askPath).set(auth(first)).send(body).expect(401);
+    await request(app).delete(keyPath).set(auth(owner.token)).expect(204);
+    await request(app).post(askPath).set(auth(rotated)).send(body).expect(401);
+  });
+
   it('blocks cross-organization company, document, ingestion and conversation access', async () => {
     const a = await tenant(); const b = await tenant();
     const doc = await upload(a); await finish(doc.job.id);

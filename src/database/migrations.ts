@@ -39,6 +39,14 @@ export async function migrate(db: Database, config: Config) {
       await tx.query(`CREATE TABLE api_chat_leases(user_id uuid PRIMARY KEY REFERENCES users(id),token uuid NOT NULL,expires_at timestamptz NOT NULL)`);
       await tx.query('INSERT INTO schema_migrations(version) VALUES(3)');
     }
+    if (!(await tx.query('SELECT version FROM schema_migrations WHERE version=4')).rows.length) {
+      await tx.query(`CREATE TABLE chatbot_api_keys (
+        chatbot_id uuid PRIMARY KEY, organization_id uuid NOT NULL,
+        issued_by uuid NOT NULL REFERENCES users(id), token_hash text NOT NULL UNIQUE,
+        FOREIGN KEY(chatbot_id,organization_id) REFERENCES chatbots(id,organization_id) ON DELETE CASCADE
+      )`);
+      await tx.query('INSERT INTO schema_migrations(version) VALUES(4)');
+    }
     const definition = {
       embeddingModel: config.EMBEDDING_MODEL, dimensions: config.EMBEDDING_DIMENSIONS,
       chunkSize: config.CHUNK_SIZE, chunkOverlap: config.CHUNK_OVERLAP, strategy: 'recursive-character-v1',

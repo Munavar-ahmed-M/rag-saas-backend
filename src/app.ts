@@ -18,6 +18,7 @@ import { createDocumentsRouter } from './modules/documents/documents.routes.js';
 import { createIngestionRouter } from './modules/ingestion/ingestion.routes.js';
 import { createChatbotsRouter } from './modules/chatbots/chatbots.routes.js';
 import { createChatRouter } from './modules/chat/chat.routes.js';
+import { createIntegrationChatRouter, createIntegrationKeyRouter } from './modules/chat/integration.routes.js';
 
 /** Compose HTTP middleware and feature routers; feature behavior lives in modules/. */
 export function createApp(deps: Dependencies) {
@@ -31,6 +32,7 @@ export function createApp(deps: Dependencies) {
 
   app.use(createPublicSystemRouter(deps));
   app.use('/v1', createPublicAuthRouter(deps));
+  app.use('/v1', createIntegrationChatRouter(deps));
 
   // Everything mounted after this middleware requires a valid session.
   app.use('/v1', createRequireAuth(deps.db, deps.config, deps.firebase));
@@ -43,6 +45,7 @@ export function createApp(deps: Dependencies) {
   app.use('/v1', createDocumentsRouter(deps));
   app.use('/v1', createIngestionRouter(deps));
   app.use('/v1', createChatbotsRouter(deps));
+  app.use('/v1', createIntegrationKeyRouter(deps));
   app.use('/v1', createChatRouter(deps));
 
   app.use((_req, _res, next) => next(notFound()));

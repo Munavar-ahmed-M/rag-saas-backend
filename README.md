@@ -120,7 +120,47 @@ Deletion immediately excludes a document and removes its indexed chunks/vectors.
 - Lists return up to 100 rows; message history returns the first 100 messages. Cursor pagination is future work.
 - Grounding instructions and citation validation reduce errors but cannot prove an answer is entailed by its sources. Prompt-injection resistance and answer quality need real-model evaluation.
 - Tokens are recorded when Ollama supplies usage metadata; missing counts are not zero-cost estimates. Embedding token totals and failed-request accounting are not aggregated in this release.
-- No billing, trial enforcement, email verification, password recovery, public widget, public API keys, retention controls, or production deployment.
+- No billing, trial enforcement, public widget, anonymous browser access, or retention controls.
+
+## Connect a company frontend
+
+Create a chatbot in Groundwork, connect its knowledge bases, and wait for each document to finish processing. Open `/api-docs/` on your running Groundwork backend and use the **Integrations** section. Authorize `bearerAuth` with an organization owner's Groundwork session token, then call `PUT /v1/chatbots/{chatbotId}/integration-key`. Save the returned `apiKey` in the company application's server environment. Issuing a key again replaces the previous one. Use `DELETE` on the same path to revoke it.
+
+Use the running Groundwork backend URL as `GROUNDWORK_API_URL`, the selected chatbot's ID as `GROUNDWORK_CHATBOT_ID`, and the issued key as `GROUNDWORK_CHATBOT_KEY`. These are server variables. Keep the key out of browser code and variables prefixed with `NEXT_PUBLIC_`.
+
+The company application needs a server route such as `POST /api/policy-chat`. Have that route check the company's own user session and confirm the user can access the documents covered by this chatbot. Then call Groundwork from that route:
+
+```ts
+// Inside the company's authenticated server route, after validating the question.
+const response = await fetch(
+  `${process.env.GROUNDWORK_API_URL}/v1/integrations/chatbots/${process.env.GROUNDWORK_CHATBOT_ID}/ask`,
+  {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${process.env.GROUNDWORK_CHATBOT_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ question }),
+    cache: "no-store",
+  },
+);
+// The route can forward the JSON response and HTTP status to its browser.
+return Response.json(await response.json(), { status: response.status });
+```
+
+The browser calls the company's route with no Groundwork credentials:
+
+```ts
+const response = await fetch("/api/policy-chat", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ question: "How much paid annual leave do full-time employees get?" }),
+});
+if (!response.ok) throw new Error(`Chat request failed (${response.status})`);
+const { answer, citations, abstained } = await response.json();
+```
+
+The response includes `answer`, `abstained`, and citations with document title, page, version, and section. Questions are limited to 500 characters and answered independently. Each successful request is saved in Groundwork's chatbot conversation history. Integration calls use the key issuer's chat quota and Groundwork's global request budget. The company application can add its own per-user limits to share that quota among its users.
 - Uploaded PDFs are parsed in-process. Add isolated resource-limited parsing, stronger abuse controls, HTTPS, and operational monitoring before accepting public traffic.
 
 ## Project layout

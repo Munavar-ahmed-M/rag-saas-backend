@@ -76,6 +76,13 @@ Object.assign(createBotBody.content['application/json'].schema, { oneOf: [
 ] });
 route('post', '/v1/companies/{companyId}/chatbots', 'Create chatbot connected to one or more knowledge bases', createBotBody, 201);
 route('patch', '/v1/chatbots/{chatbotId}', 'Update or archive active chatbot', body({ name: string, ...kbSelection, instructions: string, status: { type: 'string', enum: ['active', 'archived'] } }, []));
+route('put', '/v1/chatbots/{chatbotId}/integration-key', 'Owner creates or rotates the server-side key. Copy it from this response.');
+route('delete', '/v1/chatbots/{chatbotId}/integration-key', 'Owner revokes the server-side key', undefined, 204);
+route('post', '/v1/integrations/chatbots/{chatbotId}/ask', 'Answer one question from this chatbot’s documents', body({ question: { ...string, minLength: 1, maxLength: 500, example: 'How much paid annual leave do full-time employees receive?' } }));
+const integrationAsk = paths['/v1/integrations/chatbots/{chatbotId}/ask'].post;
+integrationAsk.security = [{ chatbotApiKey: [] }];
+integrationAsk.responses['401'].description = 'Missing, invalid, or revoked key for this chatbot';
+integrationAsk.description = 'Call from a trusted server. Requests share the key issuer’s chat quotas. Each question is answered independently and saved in the chatbot’s conversation history.';
 route('post', '/v1/chatbots/{chatbotId}/conversations', 'Create a conversation', undefined, 201);
 route('get', '/v1/chatbots/{chatbotId}/conversations', 'List conversations');
 route('get', '/v1/conversations/{conversationId}/messages', 'List first 100 messages with citation snapshots');
@@ -137,6 +144,8 @@ export function createOpenApi(config: Pick<Config, 'MAX_UPLOAD_MB'>) {
       securitySchemes: { bearerAuth: {
         type: 'http', scheme: 'bearer',
         description: 'Paste the token returned by register/login. Swagger adds the Bearer prefix. Log out to revoke the current session.',
+      }, chatbotApiKey: {
+        type: 'http', scheme: 'bearer', description: 'Use a chatbot integration key beginning with gw_. Store it on your server.',
       } }, schemas,
     },
     paths: configuredPaths,

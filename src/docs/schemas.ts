@@ -92,6 +92,7 @@ export const tags = [
   ['Ingestion', 'Poll asynchronous processing and retry failed jobs.'],
   ['Chatbots', 'Manage chatbots connected to 1–20 knowledge bases in the same company.'],
   ['Chat', 'Create conversations and generate non-streaming, cited answers. Questions are answered independently.'],
+  ['Integrations', 'Create a chatbot-scoped key and ask questions from your server.'],
 ].map(([name, description]) => ({ name, description }));
 
 export const successSchemas: Record<string, Schema> = {
@@ -112,12 +113,19 @@ export const successSchemas: Record<string, Schema> = {
   'get /v1/ingestion-jobs/{jobId}': ref('IngestionJob'), 'post /v1/ingestion-jobs/{jobId}/retry': ref('JobReference'),
   'get /v1/companies/{companyId}/chatbots': arrayOf(ref('Chatbot')), 'post /v1/companies/{companyId}/chatbots': ref('Chatbot'),
   'patch /v1/chatbots/{chatbotId}': ref('Chatbot'),
+  'put /v1/chatbots/{chatbotId}/integration-key': object({ apiKey: { type: 'string' } }),
+  'post /v1/integrations/chatbots/{chatbotId}/ask': object({
+    answer: { type: 'string' }, abstained: { type: 'boolean' },
+    citations: arrayOf(object({ title: { type: 'string' }, page: { type: 'integer', nullable: true },
+      version: { type: 'integer' }, section: { type: 'string', nullable: true } })),
+  }),
   'post /v1/chatbots/{chatbotId}/conversations': ref('Conversation'), 'get /v1/chatbots/{chatbotId}/conversations': arrayOf(ref('Conversation')),
   'get /v1/conversations/{conversationId}/messages': arrayOf(ref('HistoricalMessage')), 'post /v1/conversations/{conversationId}/messages': ref('ChatTurn'),
   'get /v1/organizations/{orgId}/usage': ref('Usage'),
 };
 
 export function tagFor(path: string) {
+  if (path.includes('/integrations/') || path.endsWith('/integration-key')) return 'Integrations';
   if (path.includes('/auth/') || path === '/v1/me') return 'Authentication';
   if (path.includes('/ingestion-jobs/')) return 'Ingestion';
   if (path.includes('/documents')) return 'Documents';
