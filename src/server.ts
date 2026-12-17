@@ -2,7 +2,7 @@ import { pino } from 'pino';
 import { readConfig } from './config/env.js';
 import { createDatabase } from './database/database.js';
 import { migrate } from './database/migrations.js';
-import { ollamaProvider } from './modules/ai/model.provider.js';
+import { createModelProvider } from './modules/ai/create-model-provider.js';
 import { createApp } from './app.js';
 import { startWorker } from './modules/ingestion/ingestion.worker.js';
 import { createServer } from 'node:http';
@@ -11,7 +11,7 @@ const config = readConfig();
 const logger = pino({ level: config.LOG_LEVEL });
 const db = await createDatabase(config);
 await migrate(db, config);
-const model = ollamaProvider(config);
+const model = createModelProvider(config);
 const app = createApp({ db, config, model, logger });
 const server = createServer(app);
 try {

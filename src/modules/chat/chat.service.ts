@@ -12,7 +12,7 @@ export async function retrieve(db: Database, config: Config, model: ModelProvide
 }) {
   const kbIds = input.kbIds ?? (input.kbId ? [input.kbId] : []);
   if (!kbIds.length) return [];
-  const vectors = await model.embed([input.question]);
+  const vectors = await model.embed([input.question], 'query');
   validateVectors(vectors, 1, config.EMBEDDING_DIMENSIONS);
   // Exact candidate ranking is intentional for this small MVP: tenant filters are
   // applied before ranking so approximate-search filtering cannot underfill results.

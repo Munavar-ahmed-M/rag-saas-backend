@@ -17,9 +17,17 @@ const schema = z.object({
   DATABASE_MODE: z.enum(['embedded', 'postgres']).default('embedded'),
   DATABASE_URL: z.string().default('postgresql://rag:rag_local_only@localhost:5432/rag'),
   DATA_DIR: z.string().default('./data'),
+  DOCUMENT_STORAGE: z.enum(['local', 'supabase']).default('local'),
+  SUPABASE_URL: z.string().trim().optional(),
+  SUPABASE_SECRET_KEY: z.string().trim().optional(),
+  SUPABASE_DOCUMENT_BUCKET: z.string().regex(/^[a-zA-Z0-9_-]+$/).default('groundwork-documents'),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65535).default(4310),
   OLLAMA_BASE_URL: z.url().default('http://127.0.0.1:11434'),
+  CHAT_PROVIDER: z.enum(['ollama', 'groq']).default('ollama'),
+  EMBEDDING_PROVIDER: z.enum(['ollama', 'gemini']).default('ollama'),
+  GROQ_API_KEY: z.string().trim().optional(),
+  GEMINI_API_KEY: z.string().trim().optional(),
   CHAT_MODEL: z.string().min(1).default('qwen3.5:4b'),
   EMBEDDING_MODEL: z.string().min(1).default('all-minilm:22m'),
   EMBEDDING_DIMENSIONS: z.coerce.number().int().min(1).max(2000).default(384),
@@ -40,6 +48,14 @@ const schema = z.object({
 
 export function readConfig(env: Record<string, unknown> = process.env) {
   const config = schema.parse(env);
+  if (config.DOCUMENT_STORAGE === 'supabase') {
+    if (!config.SUPABASE_URL || !/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(config.SUPABASE_URL)) {
+      throw new Error('SUPABASE_URL must be the HTTPS URL of your Supabase project');
+    }
+    if (!config.SUPABASE_SECRET_KEY?.startsWith('sb_secret_')) {
+      throw new Error('SUPABASE_SECRET_KEY must be a server-side Supabase secret key');
+    }
+  }
   return { ...config, DATA_DIR: path.resolve(config.DATA_DIR) };
 }
 export type Config = ReturnType<typeof readConfig>;

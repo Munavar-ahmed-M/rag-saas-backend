@@ -1,6 +1,5 @@
 import { takeCounter } from '../usage/usage.service.js';
 import { randomUUID } from "node:crypto";
-import { mkdir, writeFile, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { PDFParse } from "pdf-parse";
 import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
@@ -10,12 +9,8 @@ import type { ModelProvider } from "../ai/model.provider.js";
 import { validateVectors } from "../ai/model.provider.js";
 import { AppError, notFound } from "../../common/errors.js";
 import { digest } from "../auth/auth.security.js";
-
-export function filePath(config: Config, key: string) {
-  if (!/^[a-f0-9-]{36}\.(txt|pdf)$/.test(key))
-    throw new Error("Invalid internal storage key");
-  return path.join(config.DATA_DIR, "uploads", key);
-}
+import { readDocument, removeDocument, storeDocument } from "./document.storage.js";
+export { filePath } from "./document.storage.js";
 
 export function validateUpload(file: Express.Multer.File | undefined) {
   if (!file)
@@ -71,9 +66,7 @@ export async function uploadDocument(
   },
 ) {
   const { extension, mime } = validateUpload(input.file);
-  const key = `${randomUUID()}${extension}`;
-  await mkdir(path.join(config.DATA_DIR, "uploads"), { recursive: true });
-  await writeFile(filePath(config, key), input.file.buffer, { flag: "wx" });
+  const key = await storeDocument(config, `${randomUUID()}${extension}`, input.file.buffer, mime);
   try {
     return await db.transaction(async (tx) => {
       let document;
@@ -127,7 +120,7 @@ export async function uploadDocument(
       return { document, version, job };
     });
   } catch (error) {
-    await rm(filePath(config, key), { force: true });
+    await removeDocument(config, key);
     throw error;
   }
 }
@@ -227,7 +220,7 @@ export async function runNextJob(
       [version.id],
     );
     const pages = await extractPages(
-      await readFile(filePath(config, version.storage_key)),
+      await readDocument(config, version.storage_key),
       version.mime_type,
       config.MAX_EXTRACTED_CHARS,
     );
@@ -355,7 +348,7 @@ export async function cleanupDeletedFiles(db: Database, config: Config) {
     `SELECT id,storage_key FROM document_versions WHERE status='deleted' AND storage_key<>'' LIMIT 20`,
   );
   for (const version of versions.rows) {
-    await rm(filePath(config, version.storage_key), { force: true });
+    await removeDocument(config, version.storage_key);
     await db.query(
       `UPDATE document_versions SET storage_key='' WHERE id=$1 AND status='deleted'`,
       [version.id],

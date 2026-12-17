@@ -5,7 +5,7 @@ import type { Config } from '../../config/env.js';
 import { AppError } from '../../common/errors.js';
 
 export interface ModelProvider {
-  embed(texts: string[]): Promise<number[][]>;
+  embed(texts: string[], purpose?: 'document' | 'query'): Promise<number[][]>;
   answer(system: string, question: string): Promise<{
     answer: string; citations: number[]; inputTokens?: number; outputTokens?: number;
   }>;
